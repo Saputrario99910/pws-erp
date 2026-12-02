@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PWS ERP - Manajemen Rantai Pasok & FIFO Sparepart</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-slate-900 text-white px-6 py-4 shadow">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">PWS Supply Chain & Production ERP</h1>
+        <p class="text-xs text-slate-300">Single Warehouse • FIFO Multi-Layer • Trading / Maklon / Manufaktur • e-Faktur DJP</p>
+      </div>
+      <a href="/api/sales/efaktur-csv" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">
+        Download e-Faktur CSV
+      </a>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-6 space-y-6">
+    <!-- Quick Actions -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="font-semibold text-slate-900 mb-3">1. Pembelian & Penerimaan Barang (Tambah Layer FIFO)</h2>
+        <form id="purchaseForm" class="grid grid-cols-2 gap-3 text-sm">
+          <select id="purItem" class="col-span-2 border rounded-lg px-3 py-2"></select>
+          <input id="purQty" type="number" min="1" value="10" placeholder="Qty" class="border rounded-lg px-3 py-2" required />
+          <input id="purCost" type="number" min="0" value="46000" placeholder="Harga Beli/Unit" class="border rounded-lg px-3 py-2" required />
+          <button type="submit" class="col-span-2 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg">
+            Terima Barang (Buat Layer FIFO)
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="font-semibold text-slate-900 mb-3">2. Penjualan & Faktur PPN Keluaran (Potong FIFO)</h2>
+        <form id="salesForm" class="grid grid-cols-2 gap-3 text-sm">
+          <select id="salItem" class="col-span-2 border rounded-lg px-3 py-2"></select>
+          <input id="salQty" type="number" min="1" value="5" placeholder="Qty" class="border rounded-lg px-3 py-2" required />
+          <input id="salPrice" type="number" min="0" value="65000" placeholder="Harga Jual/Unit" class="border rounded-lg px-3 py-2" required />
+          <button type="submit" class="col-span-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg">
+            Kirim Barang & Terbitkan Faktur PPN 11%
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Inventory Report -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
+        <h2 class="font-semibold text-slate-900">Laporan Persediaan (Klik barang untuk lihat Kartu Stok FIFO)</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+            <tr>
+              <th class="px-5 py-3">SKU</th>
+              <th class="px-5 py-3">Nama Barang</th>
+              <th class="px-5 py-3">Tipe</th>
+              <th class="px-5 py-3 text-right">Stok Tersedia</th>
+              <th class="px-5 py-3 text-right">Nilai Persediaan (FIFO)</th>
+              <th class="px-5 py-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Stock Card Detail -->
+    <div id="stockCardSection" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="font-semibold text-slate-900" id="stockCardTitle">Kartu Stok FIFO</h2>
+        <span class="text-sm font-medium text-slate-600" id="stockCardSummary"></span>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div>
+          <h3 class="text-xs font-semibold uppercase text-slate-500 mb-2">Layer Stok Masuk (stock_layers)</h3>
+          <table class="w-full text-xs border">
+            <thead class="bg-slate-50">
+              <tr>
+                <th class="p-2 text-left">Asal</th>
+                <th class="p-2 text-right">Awal</th>
+                <th class="p-2 text-right">Sisa</th>
+                <th class="p-2 text-right">HPP/Unit</th>
+                <th class="p-2 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="layersBody" class="divide-y"></tbody>
+          </table>
+        </div>
+        <div>
+          <h3 class="text-xs font-semibold uppercase text-slate-500 mb-2">Riwayat Pemotongan (stock_layer_usage)</h3>
+          <table class="w-full text-xs border">
+            <thead class="bg-slate-50">
+              <tr>
+                <th class="p-2 text-left">Tipe</th>
+                <th class="p-2 text-right">Layer ID</th>
+                <th class="p-2 text-right">Qty</th>
+                <th class="p-2 text-right">Total HPP</th>
+              </tr>
+            </thead>
+            <tbody id="usagesBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sales Invoices -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200">
+        <h2 class="font-semibold text-slate-900">Faktur Penjualan & PPN Keluaran</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+            <tr>
+              <th class="px-5 py-3">No. Faktur Pajak</th>
+              <th class="px-5 py-3">Customer</th>
+              <th class="px-5 py-3">NPWP</th>
+              <th class="px-5 py-3 text-right">DPP</th>
+              <th class="px-5 py-3 text-right">PPN (11%)</th>
+              <th class="px-5 py-3 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody id="invoicesBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const fmt = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
+    let partners = { suppliers: [], customers: [] };
+
+    async function loadAll() {
+      const [invRes, partRes, fktRes] = await Promise.all([
+        fetch('/api/inventory').then(r => r.json()),
+        fetch('/api/partners').then(r => r.json()),
+        fetch('/api/invoices').then(r => r.json()),
+      ]);
+      partners = partRes;
+
+      const purSel = document.getElementById('purItem');
+      const salSel = document.getElementById('salItem');
+      purSel.innerHTML = invRes.map(i => `<option value="${i.item_id}">${i.sku} - ${i.name}</option>`).join('');
+      salSel.innerHTML = invRes.map(i => `<option value="${i.item_id}">${i.sku} - ${i.name} (Stok: ${i.qty_on_hand})</option>`).join('');
+
+      document.getElementById('inventoryBody').innerHTML = invRes.map(i => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3 font-mono text-xs">${i.sku}</td>
+          <td class="px-5 py-3 font-medium">${i.name}</td>
+          <td class="px-5 py-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-xs">${i.business_type}</span></td>
+          <td class="px-5 py-3 text-right font-semibold">${i.qty_on_hand} ${i.unit}</td>
+          <td class="px-5 py-3 text-right">${fmt(i.inventory_value)}</td>
+          <td class="px-5 py-3 text-center">
+            <button onclick="viewCard(${i.item_id}, '${i.name}')" class="text-blue-600 hover:underline text-xs font-medium">Lihat Kartu Stok</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('invoicesBody').innerHTML = fktRes.map(f => `
+        <tr>
+          <td class="px-5 py-3 font-mono text-xs">${f.faktur_number}</td>
+          <td class="px-5 py-3">${f.customer_name}</td>
+          <td class="px-5 py-3 font-mono text-xs">${f.npwp}</td>
+          <td class="px-5 py-3 text-right">${fmt(f.dpp)}</td>
+          <td class="px-5 py-3 text-right">${fmt(f.ppn_amount)}</td>
+          <td class="px-5 py-3 text-right font-semibold">${fmt(f.total_amount)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function viewCard(itemId, name) {
+      const card = await fetch(`/api/stock-card/${itemId}`).then(r => r.json());
+      document.getElementById('stockCardSection').classList.remove('hidden');
+      document.getElementById('stockCardTitle').textContent = `Kartu Stok FIFO: ${name}`;
+      document.getElementById('stockCardSummary').textContent = `Total Stok: ${card.totalQty} | Nilai: ${fmt(card.totalValue)}`;
+      document.getElementById('layersBody').innerHTML = card.layers.map(l => `
+        <tr>
+          <td class="p-2">${l.source_type} #${l.source_id}</td>
+          <td class="p-2 text-right">${l.qty_initial}</td>
+          <td class="p-2 text-right font-semibold">${l.qty_remaining}</td>
+          <td class="p-2 text-right">${fmt(l.unit_cost)}</td>
+          <td class="p-2 text-center">${l.status}</td>
+        </tr>
+      `).join('');
+      document.getElementById('usagesBody').innerHTML = card.usages.map(u => `
+        <tr>
+          <td class="p-2">${u.usage_type} #${u.usage_id}</td>
+          <td class="p-2 text-right">#${u.stock_layer_id}</td>
+          <td class="p-2 text-right">${u.qty_used}</td>
+          <td class="p-2 text-right">${fmt(u.total_cost)}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('purchaseForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/purchase/receive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          supplierId: partners.suppliers[0].id,
+          itemId: document.getElementById('purItem').value,
+          qty: document.getElementById('purQty').value,
+          unitCost: document.getElementById('purCost').value,
+        })
+      }).then(r => r.json());
+      if (!res.ok) alert(res.error);
+      await loadAll();
+    });
+
+    document.getElementById('salesForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/sales/deliver', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerId: partners.customers[0].id,
+          itemId: document.getElementById('salItem').value,
+          qty: document.getElementById('salQty').value,
+          unitPrice: document.getElementById('salPrice').value,
+        })
+      }).then(r => r.json());
+      if (!res.ok) alert(res.error);
+      await loadAll();
+    });
+
+    loadAll();
+  </script>
+</body>
+</html>
